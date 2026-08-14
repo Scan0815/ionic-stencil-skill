@@ -24,9 +24,16 @@ npm install @ionic/core
 # SCSS support via @stencil/sass (preferred over plain CSS)
 npm install --save-dev @stencil/sass@3.2.3
 
-# Testing — jest-stencil-runner for Jest v30+
-npm install --save-dev jest-stencil-runner
+# Testing — @stencil/vitest is the officially recommended solution
+# (see https://stenciljs.com/docs/testing-overview)
+npm install --save-dev @stencil/vitest vitest
 ```
+
+> The integrated Stencil Test Runner (Jest v27–v29 + Puppeteer) is deprecated as of
+> Stencil v4.43 and will be removed in v5. `@stencil/vitest` is the recommended path
+> for unit, spec, and browser tests, and `references/testing.md` uses its API. The
+> standalone `jest-stencil-runner` package (Jest v30+) remains a valid alternative for
+> teams committed to Jest, but is no longer the documented default.
 
 **stencil.config.ts** minimal setup with SCSS:
 ```ts
@@ -47,38 +54,62 @@ export const config: Config = {
 };
 ```
 
-**jest.config.js:**
-```js
-const { createJestStencilPreset } = require('jest-stencil-runner/preset');
+**vitest.config.ts** (recommended — `@stencil/vitest`):
+```ts
+import { defineVitestConfig } from '@stencil/vitest/config';
+import { playwright } from '@vitest/browser-playwright';
 
-module.exports = createJestStencilPreset({
-  rootDir: __dirname,
-  collectCoverageFrom: [
-    'src/**/*.{ts,tsx}',
-    '!src/**/*.d.ts',
-  ],
-  testMatch: [
-    '**/tests/**/*.spec.(ts|tsx)',
-  ],
+export default defineVitestConfig({
+  stencilConfig: './stencil.config.ts',
+  test: {
+    projects: [
+      {
+        test: {
+          name: 'unit',
+          include: ['src/**/*.unit.{ts,tsx}'],
+          environment: 'node',
+        },
+      },
+      {
+        test: {
+          name: 'spec',
+          include: ['src/**/*.spec.{ts,tsx}'],
+          environment: 'stencil',
+          setupFiles: ['./vitest-setup.ts'],
+        },
+      },
+      {
+        test: {
+          name: 'browser',
+          include: ['src/**/*.test.{ts,tsx}'],
+          setupFiles: ['./vitest-setup.ts'],
+          browser: {
+            enabled: true,
+            provider: playwright(),
+            headless: true,
+            instances: [{ browser: 'chromium' }],
+          },
+        },
+      },
+    ],
+  },
 });
 ```
 
-**tsconfig.json** — add types:
-```json
-{
-  "compilerOptions": {
-    "types": ["jest", "jest-stencil-runner"]
-  }
-}
+**vitest-setup.ts** — load the built components:
+```ts
+await import('./dist/test-components/test-components.esm.js');
+export {};
 ```
 
-**package.json** scripts:
+**package.json** scripts (via the `stencil-test` CLI):
 ```json
 {
   "scripts": {
-    "test": "jest",
-    "test.watch": "jest --watchAll",
-    "test.coverage": "jest --coverage"
+    "test": "stencil-test",
+    "test:watch": "stencil-test --watch",
+    "test:e2e": "stencil-test --project browser",
+    "test:spec": "stencil-test --project spec"
   }
 }
 ```
@@ -675,5 +706,5 @@ Use both as soon as the app's DevTools Network tab on cold load shows hundreds o
 - `references/shadow-dom.md` — Shadow DOM types, CSS variables, ::part() styling patterns
 - `references/ionic-components.md` — Common Ionic component usage patterns & gotchas
 - `references/services.md` — service pattern, singleton factory, AuthService method reference
-- `references/testing.md` — jest-stencil-runner setup, newSpecPage(), events, mocking
+- `references/testing.md` — @stencil/vitest setup, render(), props/state, events (spyOnEvent), service unit tests, vi.mock(), matchers
 - `references/performance.md` — `addIcons()` inlining + `bundles:` config; cold-load chunk-count optimization
