@@ -436,7 +436,30 @@ async withLoading(fn: () => Promise<void>) {
 
 ## Ionic Router (in Stencil apps)
 
-Ionic comes with its own router (`ion-router`) — use this instead of `@stencil/router`. It integrates natively with `ion-nav`, handles back-button behavior, and supports iOS swipe-back gestures automatically.
+Ionic comes with its own router (`ion-router`) — use this instead of `@stencil/router`. It integrates natively with Ionic's navigation outlets, handles back-button behavior, and supports iOS swipe-back gestures automatically.
+
+> **⚠️ Ionic 9 changes (verified against @ionic/core 9.x) — the router examples below are Ionic 8:**
+> - **`ion-nav` is NO LONGER a router outlet.** The top-level outlet MUST be `ion-router-outlet`
+>   (or `ion-tabs`). Under v9, `<ion-nav />` as the root outlet gives the console error
+>   *"[ion-router] - No outlet found"* and nothing renders. Replace `<ion-nav />` with
+>   `<ion-router-outlet />` in the root example below.
+> - **Nested `ion-route` urls are RELATIVE to the parent** (`<ion-route url="/tabs"><ion-route
+>   url="/chats">` → `/tabs/chats`). Absolute child urls like `/tabs/chats` give
+>   *"path does not match any route"*.
+> - **Declarative `ion-tabs` routing is finicky in v9.** The full pattern needs a NAMED
+>   `ion-router-outlet` per `ion-tab` + aux-route hrefs (`href="/tabs/(chats:chats)"`) — overkill
+>   for a few simple tabs. **For simple tabs (no per-tab nav stacks), skip `ion-tabs`:** use a
+>   standalone `ion-tab-bar` over a single `ion-router-outlet`, and navigate on click:
+>   ```tsx
+>   private go = (url: string) => (e: Event) => {
+>     e.preventDefault();
+>     (document.querySelector('ion-router') as HTMLIonRouterElement | null)?.push(url);
+>   };
+>   // render(): [<ion-router>…flat routes…</ion-router>, <ion-router-outlet />,
+>   //   <ion-tab-bar> <ion-tab-button onClick={this.go('/chats')} href="/chats">…]
+>   ```
+>   A standalone `ion-tab-bar` does NOT route its buttons' `href` through `ion-router` on its own —
+>   the explicit `router.push` is required. This renders reliably on v9 and stays declarative.
 
 ### Declarative setup (root component)
 ```tsx

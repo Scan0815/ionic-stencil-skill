@@ -114,11 +114,25 @@ export {};
 }
 ```
 
-To load Ionic in an app/HTML entry point:
+To register Ionic's `ion-*` in a **bundled Stencil `www` app**, use a bare import in
+`globalScript` — Stencil's compiler discovers Ionic's component collection and bundles it
+into your own `/build` output, on your single `@stencil/core` runtime:
 ```ts
-import { defineCustomElements } from '@ionic/core/loader';
-defineCustomElements(window);
+// src/global/app.ts (globalScript)
+import '@ionic/core';
 ```
+> **Do NOT use `defineCustomElements` from `@ionic/core/loader` in a bundled www** — the lazy
+> loader fetches per-component chunks your build never emits (they 404, so nothing renders).
+> **Do NOT use eager per-component `defineCustomElement` from `@ionic/core/components/*.js`**
+> either: that runs Ionic on a SECOND `@stencil/core` runtime whose scoped base styles never
+> inject, leaving `ion-app` as `display:inline` and the whole app collapsed. One bare
+> `import '@ionic/core'` is the single-runtime fix.
+
+> **GOTCHA — the globalStyle `<link>` is not always auto-injected.** In some `www` setups
+> Stencil emits `www/build/<namespace>.css` (your theme + any Ionic core css you `@import`)
+> but never adds a `<link>` for it to `index.html`, so ALL your css silently goes missing
+> (blank/unstyled page). If styles don't apply, add the link yourself in `src/index.html`:
+> `<link rel="stylesheet" href="/build/<namespace>.css" />`.
 
 ---
 
