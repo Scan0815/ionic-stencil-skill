@@ -541,7 +541,26 @@ componentDidLoad() {
 
 ## Using Ionic Components in Stencil
 
-> **No manual `<ion-page>`** — `ion-router` automatically wraps every routed component in an `ion-page` element. An additional `<ion-page>` in `render()` causes double wrapping and breaks layout (scrolling, safe-area insets).
+> **No manual `<ion-page>` for ROUTED components** — `ion-router` (via its `ion-router-outlet`) automatically gives every routed component's host the `.ion-page` treatment. An additional `<ion-page>` in `render()` causes double wrapping and breaks layout (scrolling, safe-area insets).
+>
+> **BUT a component rendered OUTSIDE an `ion-router-outlet` gets NO automatic `ion-page`** — e.g. a login screen rendered conditionally straight inside `<ion-app>` (`{authed ? <app-tabs/> : <login-view/>}`). `ion-content` only gets its flex sizing inside an `.ion-page` column, so without it the content **collapses to the header height (~56px)** and everything below the first row renders off-box and invisible. It looks like "Ionic styles didn't load", but the DOM is all there — it's a layout collapse.
+>
+> The fix is **`<Host class="ion-page">`** on that standalone view — the exact treatment the outlet applies automatically, done manually for the one non-routed page. Do NOT reach for an inner `<ion-page>` in `render()`: the component's own host is still a 0-height block, so the inner `ion-page` (absolute inset:0) has nothing to size against and still collapses. It must be the HOST that becomes the page.
+>
+> ```tsx
+> import { Component, Host, h } from '@stencil/core';
+> // A view rendered directly under <ion-app> (not via the router-outlet):
+> render() {
+>   return (
+>     <Host class="ion-page">
+>       <ion-header>…</ion-header>
+>       <ion-content>…</ion-content>
+>     </Host>
+>   );
+> }
+> ```
+>
+> Symptom-diagnosis tip: measure it, don't guess. `getComputedStyle(el)` + `getBoundingClientRect()` on `ion-content` — a ~56px height with a taller inner form is this exact bug.
 
 ```tsx
 import { Component, ComponentInterface, h } from '@stencil/core';
@@ -699,6 +718,32 @@ render() {
   );
 }
 ```
+
+### `@stencil/store` — per-instance store does NOT auto-re-render
+
+`@stencil/store`'s automatic subscription (read `state.x` in `render()` → component re-renders when `x` changes) is reliable for a **module-level / shared** store. It is **NOT reliable for a store created PER COMPONENT INSTANCE** (e.g. in `componentWillLoad`): the store's `state` updates, but the component that reads it never re-renders — the view goes stale silently, no error.
+
+Diagnosis that pins it fast: log inside the store's mutation AND inside the component's `render()`. If you see the mutation + the store-side update but NO matching component render, this is it.
+
+Fix — subscribe explicitly and bump a `@State`:
+
+```ts
+// store factory
+const { state, on, dispose } = createStore<S>({ /* ... */ });
+return { state, subscribe: (cb: () => void) => on('set', () => cb()), dispose };
+```
+```tsx
+// component
+private unsubscribe?: () => void;
+componentWillLoad() {
+  this.store = createMyStore(...);
+  this.unsubscribe = this.store.subscribe(() => { this.rev += 1; }); // @State() rev = 0
+}
+disconnectedCallback() { this.unsubscribe?.(); this.store?.dispose(); }
+render() { return <x-list items={this.store?.state.rows ?? []} />; } // reads fresh each render
+```
+
+`on('set', …)` fires on any property write, so one subscription covers the whole store. Reading `state.rows` fresh in `render()` (driven by the `@State` bump) is what actually updates the view.
 
 ---
 
